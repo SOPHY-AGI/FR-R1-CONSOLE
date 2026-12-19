@@ -1,10 +1,10 @@
-# 敏感凭据（DeepSeek API key）
+# Sensitive credentials (DeepSeek API key)
 config.json
 
-# 工作目录（记忆、日志、临时文件）
+# Working directory (memory, logs, temporary files)
 .workbuddy/
 
-# 官方发货资料（非本项目代码，含云盘占位文件）
+# Official shipping materials (not project code; includes cloud drive placeholders)
 发货资料分类_20260708/
 
 # Python
@@ -12,9 +12,9 @@ __pycache__/
 *.pyc
 *.pyo
 
-# 日志
+# Logs
 *.log
 
-# 系统
+# System
 .DS_Store
 Thumbs.db

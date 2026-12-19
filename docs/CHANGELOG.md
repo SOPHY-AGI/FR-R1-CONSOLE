@@ -1,95 +1,95 @@
-# 变更日志
+# Changelog
 
 ## 2026-08-20
 
-### 问题排查与修复
+### Troubleshooting and Fixes
 
-#### 1. 舵机总线全离线 + 左臂异常（交接文档见 `INCIDENT_2026-08-20_servo_bus_offline.md`）
+#### 1. Entire servo bus offline and abnormal left arm (see `INCIDENT_2026-08-20_servo_bus_offline.md` for handover)
 
-**现象**：控制台连不上机器人，27 个舵机 PING 全无响应，左臂无力下垂。
+**Symptoms:** The console could not connect to the robot, none of the 27 servos responded to PING, and the left arm hung limp.
 
-**排查**：软件层逐项确认正常——ADB 在线、桥接 connected、motion_main 健康（62 fd）、串口节点无漂移、磁盘 58%、STM32 电池 HIGH/硬件 READY。重启 motion_main 后仍 0 在线。
+**Investigation:** Software checks all appeared normal: ADB online, bridge connected, motion_main healthy (62 fd), no serial node drift, disk at 58%, STM32 battery HIGH/hardware READY. Restarting motion_main still left zero joints online.
 
-**结论**：舵机总线层面物理/供电故障（力矩供电掉电或总线/线缆断开），非软件问题。建议彻底断电重启。
+**Conclusion:** Physical/power fault at the servo bus level (loss of torque power or disconnected bus/cable), not a software problem. A complete power cycle was recommended.
 
-#### 2. 关节控制接口错误处理增强
+#### 2. Improved joint control API error handling
 
-- `robot_bridge.py`：`/api/joint/write|read|enable` 在串口失败时返回 `{ok:false, error}`，而非静默 `ok:true`。
-- `figurobot-console.html`：`api()` 统一解析 JSON 错误信息（`data.error || data.message`），报错更明确。
+- `robot_bridge.py`: `/api/joint/write|read|enable` returns `{ok:false, error}` on serial failure instead of silently returning `ok:true`.
+- `figurobot-console.html`: `api()` consistently parses JSON error details (`data.error || data.message`) for clearer error reports.
 
-### 遗留问题
+### Outstanding Issues
 
-1. ticos_client WebSocket 每 ~3s 重连（fd 泄漏源未根治，靠 LimitNOFILE=65535 兜底）。
-2. 摄像头周期报 `CAMERA_ERROR`（rkisp sensor 未激活）。
+1. ticos_client WebSocket reconnects approximately every 3 s (root fd leak unresolved; LimitNOFILE=65535 is a workaround).
+2. Camera periodically reports `CAMERA_ERROR` (rkisp sensor inactive).
 
 ## 2026-08-18
 
-### 新增功能
+### New Features
 
-#### 1. AI 语音助手（DeepSeek 驱动）
+#### 1. AI voice assistant powered by DeepSeek
 
-机器人接入 DeepSeek API，作为独立语音助手（唤醒词「你好小图」），与小爱同学等封闭生态并存。
+The robot integrates the DeepSeek API as an independent voice assistant (wake phrase: `你好小图`), coexisting with closed ecosystems such as Xiaomi XiaoAI.
 
-- `voice_agent.py` — 语音助手主程序：录音 → ASR → DeepSeek 对话 → 本地记忆 → TTS → 喇叭播放，支持 `--once`/`--text` 模式
-- `memory_store.py` — SQLite 本地记忆库（对话历史 / 用户画像 / 语义事实三表，中文检索用 LIKE 子串匹配）
-- `config.json` — 配置模板（含 DeepSeek API key，**勿提交**）
-- `deploy_voice_agent.sh` — 一键部署到控制盒
+- `voice_agent.py` — Main assistant: recording → ASR → DeepSeek conversation → local memory → TTS → speaker playback; supports `--once`/`--text` modes.
+- `memory_store.py` — Local SQLite memory store (three tables: conversation history, user profile, semantic facts; Chinese retrieval uses LIKE substring matching).
+- `config.json` — Configuration template containing the DeepSeek API key; **do not commit it**.
+- `deploy_voice_agent.sh` — One-click deployment to the control box.
 
-**关键设计**：
-- DeepSeek 通过 **function calling** 控制身体（`play_motion`/`read_pose`/`reset_motion` 走 motion_main socket），说「跳个科目三」机器人真的跳舞
-- 记忆库跨会话生效（换新实例仍能记住「我叫小明」）
-- 麦克风/喇叭 = 控制盒 card2 声卡（Yundea A31-1 USB，16kHz 单声道录音）
+**Key design:**
+- DeepSeek controls the body through **function calling** (`play_motion`/`read_pose`/`reset_motion` via the motion_main socket); asking for the Subject Three dance makes the robot dance.
+- Memory persists between sessions (a new instance can still remember a user's name, for example Xiao Ming).
+- Microphone/speaker: control box card2 (Yundea A31-1 USB, 16 kHz mono recording).
 
-#### 2. 网页控制台 AI 对话面板
+#### 2. Web console AI conversation panel
 
-`figurobot-console.html` 新增「AI 对话」卡片：对话气泡 + 文本输入 + 麦克风按钮（浏览器 Web Speech API）。
+`figurobot-console.html` adds an AI Chat card with conversation bubbles, text input and a microphone button (browser Web Speech API).
 
-链路：网页 → 桥接 `/api/chat` → adb → 控制盒 `voice_agent --once` → DeepSeek + 记忆库 → 回复 + 动作 + TTS。
+Pipeline: web page → bridge `/api/chat` → adb → control box `voice_agent --once` → DeepSeek + memory → reply + motion + TTS.
 
-#### 3. 实时姿态三档自适应
+#### 3. Three-level adaptive real-time pose readback
 
-- 后端 `robot_bridge.py`：`read_pose(fast)` 改为「PING 拿在线/错误码 + **SYNC_READ 一次读全部位置**（实测 1 帧读回 27 舵机）+ 漏读逐个 READ 回退」，新增 `fast` 模式（跳过 PING）
-- 前端：姿态面板新增「实时」开关，三档自适应——关闭 / 1 秒（空闲）/ 2.5 秒（动作播放中，避免与 motion_main 抢串口）
+- Backend `robot_bridge.py`: `read_pose(fast)` uses PING for online/error status + **one SYNC_READ for all positions** (one frame read all 27 servos in testing) + individual READ fallback for missed responses. New `fast` mode skips PING.
+- Frontend: real-time toggle in the pose panel adapts between off, 1 s (idle), and 2.5 s (motion playback, to avoid serial contention with motion_main).
 
-### 问题排查与修复
+### Troubleshooting and Fixes
 
-#### 1. 舵机异常状态（核心问题，彻底断电解决）
+#### 1. Abnormal servo state (primary issue resolved by full power cycle)
 
-**现象**：27 个舵机全部报未定义错误码 `0x10`，动作无响应，之后通信乱码（PING 有响应但数据错乱）。
+**Symptoms:** All 27 servos reported undefined error `0x10`, motion was unresponsive, and communication later became garbled (PING responded but data was corrupted).
 
-**排查过程**：
-- 确认 `0x10` 官方从未定义（官方 demo 与 motion_main 编译产物的 `_ERROR_NAMES` 均只定义 0x01–0x07）
-- 排除电池电量、指令错误、芯片损坏等假设
+**Investigation:**
+- Confirmed that `0x10` was never officially defined (both the official demo and compiled motion_main `_ERROR_NAMES` define only 0x01–0x07).
+- Ruled out hypotheses involving battery charge, incorrect commands and chip damage.
 
-**根因**：舵机长时间处于异常状态（`0x10` 累积），通信逐渐异常。
+**Root cause:** The servos remained in an abnormal state for a long time (accumulating `0x10`), with communication gradually deteriorating.
 
-**解决**：**彻底断电整个机器人**（连舵机一起掉电），舵机内部状态复位，`0x10` 清为 `00`，27 舵机全部恢复正常。仅重启控制盒或插拔 USB 无效。
+**Resolution:** **Completely disconnect power from the entire robot**, including the servos. Their internal state reset, `0x10` cleared to `00`, and all 27 servos recovered. Restarting only the control box or reconnecting USB was ineffective.
 
-#### 2. 磁盘满（日志刷屏）
+#### 2. Disk full (log flooding)
 
-根分区 12G 用满 100%，元凶是日志无限刷屏：
-- `kern.log` 刷 `rkisp...Not active sensor`（摄像头 sensor 未激活，内核无限刷错，669 万行）
-- `syslog` 刷 `Too many open files`（motion_main 文件描述符耗尽，2500 万行）
+The 12G root partition reached 100% due to uncontrolled log flooding:
+- `kern.log` repeated `rkisp...Not active sensor` (inactive camera sensor; endless kernel errors, 6.69 million lines).
+- `syslog` repeated `Too many open files` (motion_main file descriptor exhaustion, 25 million lines).
 
-已清空刷屏日志释放约 7.7G。**注意**：摄像头刷错根因未根治，日志会再次膨胀。
+Clearing the flooded logs freed approximately 7.7G. **Note:** The underlying camera error remains unresolved; logs will grow again.
 
-#### 3. motion_main 崩溃
+#### 3. motion_main crash
 
-磁盘满导致 `~/.config/ticos/session_config` 写入成 0 字节空文件 → ticos_client `json.load` 崩溃。已修复。
+The full disk left `~/.config/ticos/session_config` as an empty, zero-byte file → ticos_client `json.load` crashed. Repaired.
 
-#### 4. pid.yaml 路径错误
+#### 4. Incorrect pid.yaml path
 
-motion_main config.json 的 `pid_yaml_path` 指向不存在路径，已软链接修复。
+motion_main config.json `pid_yaml_path` pointed to a nonexistent path; repaired using a symlink.
 
-### 遗留问题
+### Outstanding Issues
 
-1. **摄像头刷错**：`rkisp-vir0: rkisp_enum_frameintervals Not active sensor`（摄像头 sensor 未激活，某进程反复打开 `/dev/video4` 触发）。需禁用摄像头轮询或修复摄像头硬件，否则磁盘会反复被填满。
-2. **motion_main fd 耗尽**：`Too many open files`（socket.accept 失败），软限制 1024，与反复 socket 连接有关。
-3. **机器人麦克风 ASR**：已确认麦克风硬件可用（pulseaudio 录音正常），但 ASR（sherpa-onnx）尚未接入，语音输入暂用浏览器 Web Speech API 替代。
+1. **Camera error flood:** `rkisp-vir0: rkisp_enum_frameintervals Not active sensor` (camera sensor inactive; repeated opens of `/dev/video4` trigger it). Disable camera polling or repair camera hardware to prevent recurring disk exhaustion.
+2. **motion_main fd exhaustion:** `Too many open files` (socket.accept fails); soft limit 1024, related to repeated socket connections.
+3. **Robot microphone ASR:** Microphone hardware confirmed working (pulseaudio recording normal), but ASR (sherpa-onnx) is not integrated; browser Web Speech API temporarily substitutes for voice input.
 
-### 技术要点
+### Technical Notes
 
-- **SYNC_READ 提速**：广播 1 帧读回全部 27 舵机位置，替代逐个 READ（省 ~26 帧发送）
-- **串口节点漂移**：重新插拔后 `/dev/ttyACM` 节点号会变，必须用 `/dev/serial/by-id/` 稳定名
-- **motion_main socket 单向**：`:Play` 等命令 fire-and-forget，不回执，桥接读到空响应属正常
-- **机器人有独立麦克风**（card2 = Yundea A31-1 USB 声卡），录音需走 pulseaudio（`arecord -D pulse`），直接 `plughw:2,0` 会被占用
+- **SYNC_READ acceleration:** One broadcast frame reads all 27 servo positions rather than individual READs (saves approximately 26 transmissions).
+- **Serial node drift:** `/dev/ttyACM` numbers can change after reconnection; use stable `/dev/serial/by-id/` names.
+- **One-way motion_main socket:** Commands such as `:Play` are fire-and-forget with no acknowledgment; an empty bridge response is normal.
+- **Independent robot microphone:** card2 = Yundea A31-1 USB audio card; record through pulseaudio (`arecord -D pulse`), as direct `plughw:2,0` access is occupied.

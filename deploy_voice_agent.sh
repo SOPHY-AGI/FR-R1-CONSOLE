@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Figurobot 语音助手部署脚本（在 PC 上执行，通过 adb 推送 + 安装依赖）
+# Figurobot voice assistant deployment script (run on PC; push via adb and install dependencies)
 set -e
 cd "$(dirname "$0")"
 

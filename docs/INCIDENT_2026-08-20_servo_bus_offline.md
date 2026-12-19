@@ -1,72 +1,72 @@
-# 事故交接：舵机总线全离线 + 左臂异常（2026-08-20）
+# Incident Handover: Entire Servo Bus Offline and Abnormal Left Arm (2026-08-20)
 
-> 面向接手排查者 / 硬件支持。记录本次「控制台连不上机器人 + 左臂不正常」的完整诊断过程与结论。
+> For the next investigator or hardware support team. Records the full diagnostic process and conclusions for the console connectivity and left-arm issue.
 
-## 1. 现象
+## 1. Symptoms
 
-- 用户报告：控制台**又连不上机器人**（姿态面板显示 0 关节在线），且**左臂看起来不正常**（无力下垂）。
-- 网页控制台通过桥接读姿态，返回 **27 个舵机全部离线、PING 无任何响应**。
+- User reported that the console **could not connect to the robot again** (pose panel showed zero online joints) and the **left arm looked abnormal** (hung limp).
+- The web console read the pose through the bridge; **all 27 servos were offline and none responded to PING**.
 
-## 2. 排查记录（软件层逐项确认，全部正常）
+## 2. Investigation (individual software checks all normal)
 
-| 检查项 | 命令/位置 | 结果 |
+| Check | Command/location | Result |
 |---|---|---|
-| ADB 设备 | `adb devices` | ✅ 在线 `654abf5e47bfded4` |
-| 桥接服务 | `GET /api/status` | ✅ `connected: true` |
-| motion_main 进程 | `ps` | ✅ 运行中，**62 个 fd**（未耗尽） |
-| fd 上限 | `/proc/<pid>/limits` | ✅ 65535（此前 LimitNOFILE 修复仍生效） |
-| 串口节点 | `ls /dev/serial/by-id/` | ✅ 无漂移：`5C84392271-if00→ttyACM1`(舵机)、`5C84392272-if00→ttyACM0`(STM32) |
-| 磁盘 | `df -h /` | ✅ 58%（6.6G/12G） |
-| STM32 供电 | `rk_serial_stm32.log` | ✅ 电池 HIGH(≈8.75V)、hardware READY、network ONLINE |
-| 重启 motion_main | `systemctl --user restart motion_main` | ✅ 重启成功，**但仍 0 舵机在线** |
+| ADB device | `adb devices` | ✅ Online `654abf5e47bfded4` |
+| Bridge service | `GET /api/status` | ✅ `connected: true` |
+| motion_main process | `ps` | ✅ Running with **62 fd** (not exhausted) |
+| fd limit | `/proc/<pid>/limits` | ✅ 65535 (previous LimitNOFILE fix still effective) |
+| Serial nodes | `ls /dev/serial/by-id/` | ✅ No drift: `5C84392271-if00→ttyACM1` (servo), `5C84392272-if00→ttyACM0` (STM32) |
+| Disk | `df -h /` | ✅ 58% (6.6G/12G) |
+| STM32 power | `rk_serial_stm32.log` | ✅ Battery HIGH (≈8.75V), hardware READY, network ONLINE |
+| Restart motion_main | `systemctl --user restart motion_main` | ✅ Restart succeeded, **but zero servos remained online** |
 
-## 3. 根因结论
+## 3. Root Cause Conclusion
 
-- **串口能正常打开、能正常发送，但舵机总线上没有任何设备应答**（`ping_response_hex` 为空）。
-- 重启 motion_main（重新初始化串口）后依然 0 在线 → **排除软件问题**。
-- STM32 侧电池 HIGH、硬件 READY → 控制盒与主供电正常。
+- **The serial port opened and transmitted normally, but no device on the servo bus responded** (`ping_response_hex` empty).
+- Restarting motion_main (reinitializing serial) still left zero devices online → the investigation ruled out a software problem.
+- STM32 battery HIGH and hardware READY indicated that the control box and main power were operating.
 
-**结论：舵机总线层面的物理/供电故障**（舵机力矩供电掉电，或总线/线缆物理断开/短路）。左臂「不正常」是舵机失力矩后的自然下垂表现。
+**Conclusion: physical/power fault at the servo bus level** (servo torque power lost, or a bus/cable physically disconnected or shorted). The abnormal left arm appeared consistent with it hanging naturally after loss of servo torque.
 
-> ⚠️ 本次是 **0 在线（PING 完全无响应）**，与历史 `0x10` 错误（在线但报错码）是两种不同状态，不要混淆。
+> ⚠️ This incident involved **zero devices online (no PING response)**. It differs from the historical `0x10` error (online but reporting an error code); do not confuse them.
 
-## 4. 建议处置
+## 4. Recommended Remediation
 
-1. **彻底断电重启**（第一步，之前解决舵机异常的标准做法）：
-   - 拔掉机器人**主电源**（非 USB 数据线），等待 ≥30 秒，重新上电；
-   - 上电后重读姿态确认。
-2. 若重启后**其他关节恢复、仅左臂仍异常** → 左臂某舵机硬件故障（卡死/损坏），需检修更换。
-3. 若重启后仍 **0 在线** → 检查舵机总线线缆/接插件（CH9344 串口适配器到舵机级联链），尤其左臂段。
+1. **Complete power cycle** (first step and the previous standard remedy for servo anomalies):
+   - Disconnect the robot's **main power** (not the USB data cable), wait ≥30 seconds, then restore power.
+   - Read the pose again after power-on to verify.
+2. If **other joints recover but the left arm remains abnormal**, suspect a left-arm servo hardware fault (jammed/damaged); inspect and replace as needed.
+3. If **zero joints remain online**, inspect servo bus cables/connectors (CH9344 serial adapter to the daisy-chained servos), especially the left-arm section.
 
-## 5. 遗留问题（非本次主因，先记录）
+## 5. Outstanding Issues (not the primary cause of this incident)
 
-1. **ticos_client WebSocket 每 ~3 秒重连一次**：此前 fd 泄漏的源头，目前靠 `LimitNOFILE=65535` 兜底未崩溃，但未根治。
-2. **摄像头周期性报 `CAMERA_ERROR`**：`rkisp` sensor 未激活，内核/健康检查反复报错（此前曾致磁盘刷屏）。
+1. **ticos_client WebSocket reconnects approximately every three seconds:** the previous source of the fd leak; `LimitNOFILE=65535` currently prevents the crash but does not resolve the root cause.
+2. **Camera periodically reports `CAMERA_ERROR`:** the `rkisp` sensor is inactive, causing repeated kernel/health-check errors (previously caused log flooding).
 
-## 6. 关键路径 / 命令（供接手者快速复现）
+## 6. Key Paths and Commands for Reproduction
 
 ```bash
 ADB="tools/platform-tools/adb.exe"; S="654abf5e47bfded4"
 
-# 读姿态（观察在线数）
+# Read pose (observe number of online joints)
 curl -s -X POST http://127.0.0.1:8888/api/pose -H "Content-Type: application/json" -d '{}'
 
-# 串口节点
+# Serial nodes
 adb -s $S shell "ls -l /dev/serial/by-id/"
 
-# motion_main 状态 / 日志
+# motion_main status / logs
 adb -s $S shell "ps aux | grep motion_main"
 adb -s $S shell "tail -40 /userdata/log/motion_main.log"
 
-# STM32 供电状态
+# STM32 power status
 adb -s $S shell "tail -20 /userdata/log/rk_serial_stm32.log"
 
-# 重启 motion_main（systemd user 服务）
+# Restart motion_main (systemd user service)
 adb -s $S shell "su - lckfb -c 'XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart motion_main'"
 ```
 
-## 7. 配置速查
+## 7. Configuration Reference
 
-- motion_main 配置：`/userdata/.figurobot/motion_main/config.json`（`serial.port` 用 by-id `5C84392271`，`serial_mode: exclusive`）
-- 硬件信息：`/userdata/.figurobot/device/hardware.json`（SN `FR03202606301006`，MAC `9c:b8:b4:b3:09:46`）
-- 电机 ID：27 个（1–30 缺 5/10/18/31/32）
+- motion_main configuration: `/userdata/.figurobot/motion_main/config.json` (`serial.port` uses by-id `5C84392271`, `serial_mode: exclusive`).
+- Hardware information: `/userdata/.figurobot/device/hardware.json` (SN `FR03202606301006`, MAC `9c:b8:b4:b3:09:46`).
+- Motor IDs: 27 (1–30; excluded IDs 5/10/18/31/32 as recorded in the original document).

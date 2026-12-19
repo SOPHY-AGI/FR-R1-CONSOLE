@@ -8,7 +8,7 @@ echo   FiguRobot 机器人控制台
 echo ============================================
 echo.
 
-REM 查找 Python
+REM Locate Python
 set PYTHON=
 where python >nul 2>nul && set PYTHON=python
 if not defined PYTHON (

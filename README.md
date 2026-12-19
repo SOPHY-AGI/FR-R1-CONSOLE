@@ -1,153 +1,153 @@
-# FiguRobot 网页控制台
+# FiguRobot Web Console
 
-一个基于 Web 的 **Figurobot（灵童机器人「念」NIA-F01 系列）人形机器人控制台**，提供毛玻璃科技风 UI，通过 ADB 连接机器人控制盒，实现动作播放、关节姿态读取、上电安全判断与 3D 骨架可视化。
+A web-based **Figurobot (Ling Tong Robotics, "Nian" NIA-F01 series) humanoid robot console** with a frosted-glass-style interface. It connects to the robot control box over ADB for motion playback, joint pose readback, power-on safety assessment and 3D skeleton visualization.
 
-> ⚠️ 本项目为个人学习/二次开发用途，非官方工具。请在安全环境下使用，上电前务必先读取姿态确认安全。
+> ⚠️ This is an unofficial project for personal study and derivative development. Use it in a safe environment and read the current pose before powering on to confirm safety. English control names below describe the existing interface, which may still display Chinese labels.
 
-## 功能特性
+## Features
 
-- 🎬 **动作库播放** — 加载并播放机器人内置的 105 个动作（挥手、跳舞、情绪等）
-- 📐 **姿态读取** — 读取全部 32 个关节的当前位置与角度
-- 🛡️ **上电安全判断** — 自动评估当前姿态是否安全，识别「超限 / 离线」等状态
-- 🦴 **3D 骨架可视化** — Three.js 人形骨架，关节球颜色直观显示安全状态
-- 🔄 **姿态复位** — 一键回到安全姿态（Motion_Reset）
-- 🌙 **待机开关** — 一键关闭/开启「自动待机动作」，防止机器人上电后自动乱动
-- 🔧 **关节控制 Tab** — 27 个实际电机逐个独立控制，支持滑块拖动直控、单电机使能/失能、实际角度回读、偏差高亮与预设导入/导出
-- 🧯 **拖动软限流** — 目标角限位到 50–3600 tick，并通过下发频率与单步角度限制降低拖动时的冲击
+- 🎬 **Motion library playback** — Load and play the robot's 105 built-in motions (waving, dancing, emotional expressions, etc.).
+- 📐 **Pose readback** — Read the current position and angle of all 32 joint IDs.
+- 🛡️ **Power-on safety assessment** — Assess the current pose automatically and identify conditions such as out-of-range or offline joints.
+- 🦴 **3D skeleton visualization** — Three.js humanoid skeleton with color-coded joint spheres indicating safety status.
+- 🔄 **Pose reset** — Return to a safe pose with one click (Motion_Reset).
+- 🌙 **Standby toggle** — Enable or disable automatic standby motions to prevent unexpected movement after power-on.
+- 🔧 **Joint Control tab** — Individually control the 27 installed motors, with live slider control, individual enable/disable, position readback, deviation highlighting, and preset import/export.
+- 🧯 **Software rate limiting during dragging** — Limit targets to 50–3600 ticks and reduce impact by limiting transmission frequency and per-step angle.
 
-## 硬件架构
+## Hardware Architecture
 
 ```
 PC (Windows)
   │  USB (ADB)
   ▼
-控制盒 (Rockchip RK3568, Ubuntu 20.04 aarch64)
-  ├── motion_main      → 串口(ttyACM2) → 32× Dynamixel 兼容舵机
-  └── rk_serial_stm32  → 串口(ttyACM0) → STM32（电源/状态管理）
+Control box (Rockchip RK3568, Ubuntu 20.04 aarch64)
+  ├── motion_main      → serial (ttyACM2) → 32× Dynamixel-compatible servos
+  └── rk_serial_stm32  → serial (ttyACM0) → STM32 (power/status management)
 ```
 
-## 快速开始
+## Quick Start
 
-### 前置条件
+### Prerequisites
 
 1. **Python 3**（3.8+）
-2. **Android platform-tools（adb）** — 可放入 `tools/platform-tools/`，或已加入系统 PATH
-3. **机器人已通过 USB 连接**，并被识别为 ADB 设备（Rockchip 设备）
+2. **Android platform-tools (adb)** — Place in `tools/platform-tools/` or add to the system PATH.
+3. **Robot connected via USB** and recognized as an ADB device (Rockchip device).
 
-### 启动
+### Startup
 
-双击 `start_console.bat`（Windows），或手动：
+Double-click `start_console.bat` (Windows), or start manually:
 
 ```bash
-# 1. 启动桥接服务（HTTP API，端口 8888）
+# 1. Start the bridge service (HTTP API, port 8888)
 python robot_bridge.py --port 8888
 
-# 2. 浏览器打开控制台
-#    双击 figurobot-console.html，或启动本地静态服务后访问
+# 2. Open the console in a browser
+#    Double-click figurobot-console.html or serve it using a local static server
 ```
 
-打开网页后点击左上角「连接桥接」即可开始控制。
+Open the page and select Connect Bridge in the upper-left corner to begin control.
 
-## 关节控制
+## Joint Control
 
-控制台主区包含「动作控制」与「关节控制」两个 Tab。「关节控制」用于不播放动作时直接调试单个舵机姿态。
+The main console contains Motion Control and Joint Control tabs. Joint Control is used to debug individual servo poses when a motion is not playing.
 
-### 基本流程
+### Basic Workflow
 
-1. 点击「连接桥接」，确认机器人在线。
-2. 进入「关节控制」Tab，点击「读取回显」或「扫描关节」确认在线状态。
-3. 打开「接管模式」。接管会关闭自动待机动作并执行姿态复位；不会自动使能全部关节。
-4. 对需要调试的电机单独点击「使能」。
-5. 拖动该电机滑块，网页会连续下发这一颗电机的目标角度。
-6. 调试完成后退出接管模式，系统会全关节失能并恢复自动待机。
+1. Select Connect Bridge and confirm that the robot is online.
+2. Open Joint Control and select Readback or Scan Joints to confirm online status.
+3. Enable Takeover Mode. It disables automatic standby motions and resets the pose; it does not automatically enable every joint.
+4. Select Enable for each motor that needs debugging.
+5. Drag that motor's slider; the page continuously sends target angles to that motor.
+6. Exit Takeover Mode after debugging. The system disables all joints and restores automatic standby.
 
-### 独立电机控制
+### Independent Motor Control
 
-- 实际装配电机为 27 个：`1,2,3,4,6,7,8,9,11,12,13,14,15,16,17,19,20,21,22,23,24,25,26,27,28,29,30`
-- 未装配 ID：`5,10,18,31,32`，界面会显示为占位，避免误操作。
-- 每个实际电机都有独立滑块、数值输入、实际角度回显、「下发」和「使能/失能」按钮。
-- 「批量下发 / 全使能 / 全失能」保留为调试快捷工具，但默认推荐逐个电机操作。
+- The 27 installed motor IDs are `1,2,3,4,6,7,8,9,11,12,13,14,15,16,17,19,20,21,22,23,24,25,26,27,28,29,30`.
+- Uninstalled IDs: `5,10,18,31,32`. The UI displays placeholders to prevent accidental operation.
+- Each installed motor has an independent slider, numeric input, actual-angle readback, Send, and Enable/Disable buttons.
+- Batch Send / Enable All / Disable All remain debugging shortcuts, but individual motor operation is recommended by default.
 
-### 拖动直控与软限流
+### Direct Slider Control and Software Rate Limiting
 
-「拖动直控」默认开启。开启后，滑块拖动时会直接控制当前这一颗电机，而不是等松手后一次性下发。
+Direct slider control is enabled by default. When enabled, dragging a slider immediately controls that motor rather than waiting until the slider is released.
 
-当前限制策略：
+Current limiting strategy:
 
-- 角度输入范围：`0–360°`
-- 写入软件限位：`50–3600 tick`，约 `4.4°–316.5°`
-- 默认下发频率：`8 Hz`，可选 `4 / 6 / 8 / 10 / 12 Hz`
-- 默认单帧最大步进：`6°`，可选 `3 / 6 / 10 / 15°`
-- 拖动写入时实时姿态回读会自动避让，减少半双工总线上的读写竞争。
+- Angle input range: `0–360°`
+- Software write limits: `50–3600 tick`, approximately `4.4°–316.5°`
+- Default transmission rate: `8 Hz`; selectable `4 / 6 / 8 / 10 / 12 Hz`
+- Default maximum per-frame step: `6°`; selectable `3 / 6 / 10 / 15°`
+- Real-time pose readback yields automatically during slider writes to reduce contention on the half-duplex bus.
 
-> 说明：这里的「软限流」不是硬件电流寄存器限流，而是通过限位、限频和限步进降低冲击。DYNAMIXEL 兼容舵机的真实电流/力矩限制通常涉及 `Current Limit(38)`、`Goal Current(102)` 或 `Goal PWM(100)` 等控制表寄存器，并且依赖具体型号和工作模式。当前桥接服务还未暴露这些寄存器，因此本项目没有盲写硬件电流限制。
+> Note: Software rate limiting here does not mean limiting hardware current registers. It reduces impact through position, frequency and step-size limits. Real current/torque limiting on DYNAMIXEL-compatible servos generally involves control-table registers such as `Current Limit(38)`, `Goal Current(102)` or `Goal PWM(100)`, depending on the model and operating mode. The bridge does not expose these registers, so this project does not write hardware current limits blindly.
 
-### 预设
+### Presets
 
-- 「保存并导出」会把当前 27 个目标角保存到浏览器本地，并下载 JSON。
-- 「导入 JSON」可导入已有姿态预设。
-- 加载预设时会二次确认；接管模式中加载会批量下发，非接管模式中只填入目标值。
+- Save and Export stores the current 27 target angles locally in the browser and downloads JSON.
+- Import JSON loads an existing pose preset.
+- Loading a preset requires confirmation. In Takeover Mode the targets are sent in a batch; outside Takeover Mode only the target fields are populated.
 
-## 目录结构
+## Directory Structure
 
 ```
-├── figurobot-console.html   # 网页控制台（前端，含 Three.js 3D 骨架）
-├── robot_bridge.py          # 桥接服务（adb → HTTP API）
-├── serial_exec.py           # 设备端串口执行脚本（桥接服务自动推送）
-├── start_console.bat        # Windows 一键启动脚本
-├── tools/platform-tools/    # （可选）adb 工具目录
+├── figurobot-console.html   # Web console (frontend with Three.js 3D skeleton)
+├── robot_bridge.py          # Bridge service (adb → HTTP API)
+├── serial_exec.py           # Device-side serial execution script (pushed by bridge)
+├── start_console.bat        # Windows one-click launcher
+├── tools/platform-tools/    # Optional adb tools directory
 └── docs/
-    └── HANDOVER.md          # 技术交接文档（协议、架构、故障排查）
+    └── HANDOVER.md          # Technical handover (protocol, architecture, troubleshooting)
 ```
 
-## 桥接服务 API
+## Bridge Service API
 
-| 方法 | 路径 | 说明 |
+| Method | Path | Description |
 |---|---|---|
-| GET  | `/api/status`  | 连接状态 + 设备信息 |
-| GET  | `/api/motions` | 动作列表 |
-| POST | `/api/play`    | 播放动作 `{"action":"你好"}` |
-| POST | `/api/reset`   | 姿态复位 |
-| POST | `/api/pose`    | 读取全部关节姿态 + 安全评估 |
-| GET/POST | `/api/standby` | 读取或切换自动待机动作 |
-| POST | `/api/joint/scan` | 扫描在线关节 |
-| POST | `/api/joint/read` | 读取单关节位置 `{"id":1}` |
-| POST | `/api/joint/write` | 写入单关节目标位置 `{"id":1,"position":2048}` |
-| POST | `/api/joint/enable` | 单关节扭矩使能/失能 `{"id":1,"enable":true}` |
+| GET  | `/api/status`  | Connection status and device information |
+| GET  | `/api/motions` | Motion list |
+| POST | `/api/play`    | Play a motion; legacy action identifier example: `{"action":"你好"}` |
+| POST | `/api/reset`   | Reset pose |
+| POST | `/api/pose`    | Read all joint poses and assess safety |
+| GET/POST | `/api/standby` | Read or toggle automatic standby motions |
+| POST | `/api/joint/scan` | Scan online joints |
+| POST | `/api/joint/read` | Read a single joint position `{"id":1}` |
+| POST | `/api/joint/write` | Write a single target position `{"id":1,"position":2048}` |
+| POST | `/api/joint/enable` | Enable/disable single-joint torque `{"id":1,"enable":true}` |
 
-## 常见问题
+## Frequently Asked Questions
 
-### 机器人上电后一直「乱动」
+### The robot keeps moving unexpectedly after power-on
 
-这是 motion_main 的**自动待机动作机制**：`idle_interval=5`，5 秒无命令就随机播放一个 Idle 待机动作（挥手、眺望等），并非故障。
+This is motion_main's **automatic standby motion mechanism**: `idle_interval=5` means a random Idle motion (waving, looking around, etc.) plays after five seconds without commands. It is not a fault.
 
-- 控制台左侧「待机开关」按钮可一键关闭/开启（关闭后基本不再自动乱动）
-- 该功能通过修改 `idle_interval`（5 ↔ 86400）并重启 motion_main 实现
+- The Standby toggle on the left of the console enables or disables this feature. When disabled, unsolicited motion largely stops.
+- The feature changes `idle_interval` (5 ↔ 86400) and restarts motion_main.
 
-### 关节全部「离线」或报 `0x10` 错误
+### All joints show offline or report error `0x10`
 
-官方 demo 代码的错误码表只定义了 0x01–0x07，`0x10` 未在官方文档中出现。实测 27 个舵机会集体报 `0x10`，但**仍能正常驱动播放动作**（说明供电正常）。该错误码的真实含义需向官方确认，不影响正常使用。
+The official demo error table defines only 0x01–0x07; `0x10` is absent from the official documentation. In testing, all 27 servos reported `0x10` together but **could still play motions normally** (indicating that power was available). The actual meaning requires confirmation from the manufacturer; the original observations did not show an effect on normal use.
 
-### 串口节点漂移
+### Serial device node changes
 
-重新插拔 USB 后，`/dev/ttyACM1` 可能漂移成 `ttyACM2`。控制盒端 motion_main 的配置需使用稳定符号链接
-`/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C84392271-if00`（电机通道）。
+After reconnecting USB, `/dev/ttyACM1` may become `ttyACM2`. The motion_main configuration on the control box must use the stable symlink
+`/dev/serial/by-id/usb-1a86_USB_Single_Serial_5C84392271-if00` (motor channel).
 
-### 端口 8888 被占用
+### Port 8888 is occupied
 
 ```bash
-# Windows 查找并结束占用进程
+# Find and terminate the process occupying the port on Windows
 netstat -ano | findstr :8888
 taskkill /F /PID <pid>
 ```
 
-## 免责声明
+## Disclaimer
 
-本工具会直接控制真实机器人的关节电机。错误操作可能导致电机损坏或人身伤害。请务必：
-1. 上电前先读取姿态并确认安全
-2. 运行动作时保持机器人周围有足够空间
-3. 不要手动调高供电电压
+This tool directly controls physical robot joint motors. Incorrect operation can damage motors or cause personal injury. Always:
+1. Read the pose and verify safety before powering on.
+2. Maintain sufficient clearance around the robot during motion.
+3. Do not manually increase the supply voltage.
 
 ## License
 
-MIT License — 仅供学习研究使用，与官方 Figurobot 无关联。
+MIT License — for study and research only; not affiliated with official Figurobot.
