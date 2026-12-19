@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Figurobot 本地记忆库（SQLite + FTS5）
+Figurobot local memory store (SQLite + FTS5)
 =====================================
-存三类信息，跨会话持久化：
-  1. 对话历史 conversation —— 最近 N 轮上下文
-  2. 用户画像 profile     —— 长期稳定的用户信息（姓名、偏好等）
-  3. 语义记忆 facts       —— 值得记住的事实（供跨会话检索）
+Stores three kinds of information persistently across sessions:
+  1. Conversation history (conversation): the most recent N turns of context
+  2. User profile (profile): stable long-term information such as name and preferences
+  3. Semantic memory (facts): facts worth remembering for cross-session retrieval
 
-用法：
+Usage (Chinese input examples retained):
     from memory_store import MemoryStore
     m = MemoryStore("/userdata/data/robot_memory/robot.db")
     m.add_turn("user", "我叫小明")
@@ -57,21 +57,21 @@ class MemoryStore:
             );
             """)
 
-    # ---- 对话历史 ----
+    # ---- Conversation history ----
     def add_turn(self, role, content):
         with self._lock, self._conn() as c:
             c.execute("INSERT INTO conversation(role, content) VALUES(?, ?)",
                       (role, content))
 
     def recent_history(self, limit=20):
-        """返回最近 N 轮对话，旧→新，形如 [(role, content), ...]"""
+        """Return the most recent N turns, oldest to newest, as [(role, content), ...]."""
         with self._conn() as c:
             rows = c.execute(
                 "SELECT role, content FROM conversation "
                 "ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [(r["role"], r["content"]) for r in reversed(rows)]
 
-    # ---- 用户画像 ----
+    # ---- User profile ----
     def set_profile(self, key, value):
         with self._lock, self._conn() as c:
             c.execute("INSERT INTO profile(key, value) VALUES(?, ?) "
@@ -88,7 +88,7 @@ class MemoryStore:
             rows = c.execute("SELECT key, value FROM profile").fetchall()
         return {r["key"]: r["value"] for r in rows}
 
-    # ---- 语义记忆（facts） ----
+    # ---- Semantic memory (facts) ----
     def add_fact(self, fact):
         fact = fact.strip()
         if not fact:
@@ -97,11 +97,11 @@ class MemoryStore:
             c.execute("INSERT OR IGNORE INTO facts(fact) VALUES(?)", (fact,))
 
     def retrieve_facts(self, query, limit=5):
-        """中文关键词检索相关记忆（LIKE 子串匹配，适合个人机器人的小规模事实库）。"""
+        """Retrieve memories using Chinese keywords (LIKE substring matching, suitable for a small personal robot fact store)."""
         query = (query or "").strip()
         with self._conn() as c:
             if query:
-                # 对查询里的每个关键词分别做子串匹配，取并集
+                # Match each query keyword as a substring, then take the union
                 rows = []
                 seen = set()
                 for term in query.split():
@@ -127,7 +127,7 @@ class MemoryStore:
 
 
 if __name__ == "__main__":
-    # 自测
+    # Self-test (Chinese input fixtures retained)
     m = MemoryStore("/tmp/robot_memory_test.db")
     m.add_turn("user", "我叫小明，喜欢跳舞")
     m.add_turn("assistant", "你好小明")

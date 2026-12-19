@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Figurobot 语音助手（DeepSeek 驱动，独立 AI）
+Figurobot voice assistant (DeepSeek-powered independent AI)
 ============================================
-唤醒词「你好小图」触发，链路：
-    麦克风录音(16kHz) → ASR 转文字 → DeepSeek 对话(带本地记忆) → TTS 合成 → 喇叭播放
-    对话中 DeepSeek 可通过 function calling 控制机器人动作。
+Triggered by the wake phrase "你好小图"; pipeline:
+    Microphone recording (16 kHz) → ASR → DeepSeek conversation with local memory → TTS → speaker
+    During conversation DeepSeek can control robot motion through function calling.
 
-依赖（控制盒上安装）：
+Dependencies (install on the control box):
     python3 -m pip install --upgrade pip
     python3 -m pip install openai edge-tts
 
-用法：
-    export DEEPSEEK_API_KEY="sk-xxxx"      # 或写入 config.json
+Usage:
+    export DEEPSEEK_API_KEY="sk-xxxx"      # Or write to config.json
     python3 voice_agent.py
 
-配置（config.json，与脚本同目录，可选）：
+Configuration (optional config.json alongside the script):
     {
       "api_key": "sk-xxxx",
       "model": "deepseek-chat",
       "wake_word": "你好小图",
       "memory_db": "/userdata/data/robot_memory/robot.db",
-      "asr": "sherpa-onnx",        # 或 "none"（用文字输入代替语音）
+      "asr": "sherpa-onnx",        # Or "none" (text input instead of speech)
       "motion_socket": "/tmp/motion_main_socket",
       "idle_interval": 86400
     }
@@ -37,13 +37,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from memory_store import MemoryStore  # noqa: E402
 
-# ---------- 默认配置 ----------
+# ---------- Default configuration ----------
 DEFAULTS = {
     "api_key": "",
     "model": "deepseek-chat",
     "wake_word": "你好小图",
     "memory_db": "/userdata/data/robot_memory/robot.db",
-    "asr": "none",              # "sherpa-onnx" 或 "none"
+    "asr": "none",              # "sherpa-onnx" or "none"
     "motion_socket": "/tmp/motion_main_socket",
     "tts_voice": "zh-CN-XiaoxiaoNeural",
     "record_seconds": 5,
@@ -58,7 +58,7 @@ def load_config():
     if os.path.exists(cfg_path):
         with open(cfg_path, encoding="utf-8") as f:
             cfg.update(json.load(f))
-    # 环境变量优先
+    # Environment variables take precedence
     if os.environ.get("DEEPSEEK_API_KEY"):
         cfg["api_key"] = os.environ["DEEPSEEK_API_KEY"]
     return cfg
@@ -66,7 +66,7 @@ def load_config():
 
 CFG = load_config()
 
-# ---------- 机器人动作工具（function calling） ----------
+# ---------- Robot motion tools (function calling) ----------
 MOTION_TOOLS = [
     {"type": "function", "function": {
         "name": "play_motion",
@@ -94,9 +94,9 @@ MOTION_TOOLS = [
 
 
 def motion_socket_send(payload):
-    """通过 motion_main 的 Unix socket 发命令。成功返回空串，失败抛异常。"""
+    """Send commands via the motion_main Unix socket. Return an empty string on success; raise on failure."""
     cmd = payload.strip() + "\n"
-    # 用单独 python 进程发，避免污染主循环
+    # Send using a separate Python process to avoid interfering with the main loop
     code = (
         "import socket,sys\n"
         "s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)\n"
@@ -109,7 +109,7 @@ def motion_socket_send(payload):
 
 
 def run_tool(tool_call):
-    """执行一个 function calling 工具，返回结果文本。"""
+    """Execute a function-calling tool and return the result text."""
     name = tool_call.function.name
     try:
         args = json.loads(tool_call.function.arguments or "{}")
@@ -128,17 +128,17 @@ def run_tool(tool_call):
     return f"未知工具 {name}"
 
 
-# ---------- DeepSeek 对话 ----------
+# ---------- DeepSeek conversation ----------
 class DeepSeekChat:
     def __init__(self, api_key, model, memory: MemoryStore):
         if not api_key:
             raise RuntimeError("缺少 DeepSeek API key：请设置环境变量 DEEPSEEK_API_KEY 或写入 config.json")
-        # 延迟导入，避免未安装 openai 时整个脚本无法启动
+        # Import lazily so the script can start even if openai is not installed
         from openai import OpenAI
         self.client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
         self.model = model
         self.memory = memory
-        self.messages = []  # 会话内消息
+        self.messages = []  # In-session messages
 
     def _build_system(self, user_text):
         profile = self.memory.all_profile()
@@ -161,7 +161,7 @@ class DeepSeekChat:
     def chat(self, user_text):
         if not user_text.strip():
             return None, []
-        # 从记忆库加载历史作为上下文起点
+        # Load history from memory as the starting context
         if not self.messages:
             for role, content in self.memory.recent_history(limit=10):
                 self.messages.append({"role": role, "content": content})
@@ -172,7 +172,7 @@ class DeepSeekChat:
             model=self.model, messages=msgs, tools=MOTION_TOOLS, stream=False)
         msg = resp.choices[0].message
 
-        # 记录本轮
+        # Record this turn
         self.memory.add_turn("user", user_text)
         tool_results = []
         if msg.tool_calls:
@@ -181,7 +181,7 @@ class DeepSeekChat:
                 tool_results.append(result)
                 msgs.append({"role": "assistant", "tool_calls": [tc]})
                 msgs.append({"role": "tool", "tool_call_id": tc.id, "content": result})
-            # 带工具结果再问一次，拿最终回复
+            # Ask again with tool results to obtain the final reply
             resp2 = self.client.chat.completions.create(
                 model=self.model, messages=msgs, stream=False)
             msg = resp2.choices[0].message
@@ -191,7 +191,7 @@ class DeepSeekChat:
             self.memory.add_turn("assistant", reply)
             self.messages.append({"role": "user", "content": user_text})
             self.messages.append({"role": "assistant", "content": reply})
-            # 自动抽取值得记住的事实（启发式：含"我是/我叫/我喜欢/我住在"等）
+            # Extract facts worth remembering (heuristic: Chinese self-identification and preference phrases)
             self._auto_remember(user_text)
         return reply, tool_results
 
@@ -202,7 +202,7 @@ class DeepSeekChat:
                 break
 
 
-# ---------- 语音：录音 / ASR / TTS ----------
+# ---------- Voice: recording / ASR / TTS ----------
 def record_audio(path):
     cmd = ["arecord", "-D", CFG["mic_device"], "-f", "S16_LE", "-r", "16000",
            "-c", "1", "-d", str(CFG["record_seconds"]), path]
@@ -210,20 +210,20 @@ def record_audio(path):
 
 
 def asr_transcribe(path):
-    """语音转文字。asr='none' 时返回空串（走文字输入）。"""
+    """Transcribe speech. If asr='none', return an empty string (use text input)."""
     mode = CFG.get("asr", "none")
     if mode == "none":
         return ""
     if mode == "sherpa-onnx":
-        # 需要预装 sherpa-onnx + 中文模型，此处为接入点
+        # Requires sherpa-onnx and a Chinese model; integration point
         import sherpa_onnx  # noqa: F401
-        # TODO: 初始化 recognizer，识别 path，返回文字
+        # TODO: Initialize recognizer, recognize path, return text
         return ""
     return ""
 
 
 async def tts_and_play(text):
-    """文字转语音并用 ffplay 播放到喇叭。"""
+    """Convert text to speech and play through the speaker using ffplay."""
     import edge_tts
     out = "/tmp/figurobot_reply.mp3"
     communicate = edge_tts.Communicate(text, CFG["tts_voice"])
@@ -232,9 +232,9 @@ async def tts_and_play(text):
                    timeout=30)
 
 
-# ---------- 主循环 ----------
+# ---------- Main loop ----------
 def text_loop(chat: DeepSeekChat):
-    """文字输入模式（无 ASR 时的降级模式，也是联调最快的方式）。"""
+    """Text input mode (fallback without ASR and fastest for integration testing)."""
     print("Figurobot 语音助手（文字模式）已就绪，输入 quit 退出。")
     while True:
         try:
@@ -251,7 +251,7 @@ def text_loop(chat: DeepSeekChat):
 
 
 def voice_loop(chat: DeepSeekChat):
-    """语音模式：唤醒词「你好小图」触发。"""
+    """Voice mode: triggered by the wake phrase "你好小图"."""
     import asyncio
     print(f"Figurobot 语音助手已就绪，说「{CFG['wake_word']}」唤醒。")
     while True:
@@ -267,7 +267,7 @@ def voice_loop(chat: DeepSeekChat):
             if CFG["wake_word"] not in text:
                 print("未包含唤醒词，忽略")
                 continue
-            # 去掉唤醒词
+            # Remove wake phrase
             text = text.replace(CFG["wake_word"], "").strip()
             if not text:
                 text = "你好"
@@ -284,12 +284,12 @@ def voice_loop(chat: DeepSeekChat):
 
 
 def once_mode(text):
-    """单次对话：给定文本，返回 JSON {reply, tools}。供桥接服务 /api/chat 调用。"""
+    """Single-turn conversation: given text, return JSON {reply, tools} for bridge /api/chat."""
     memory = MemoryStore(CFG["memory_db"])
     chat = DeepSeekChat(CFG["api_key"], CFG["model"], memory)
     reply, tools = chat.chat(text)
     result = {"reply": reply or "", "tools": tools or []}
-    # 如果有回复，尝试 TTS 播放到喇叭（失败不阻塞）
+    # If there is a reply, try TTS playback (failure is nonblocking)
     if reply:
         try:
             import asyncio
@@ -300,7 +300,7 @@ def once_mode(text):
 
 
 def main():
-    # 单次对话模式：voice_agent.py --once "文本"
+    # Single-turn mode: voice_agent.py --once "text"
     if len(sys.argv) >= 3 and sys.argv[1] == "--once":
         text = " ".join(sys.argv[2:])
         print(json.dumps(once_mode(text), ensure_ascii=False))

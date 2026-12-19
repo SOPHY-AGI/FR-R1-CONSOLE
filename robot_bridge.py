@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-FiguRobot 机器人控制桥接服务
+FiguRobot Robot Control Bridge Service
 ==============================
-通过 ADB 连接 Figurobot 控制盒（Rockchip + Ubuntu），向网页控制台暴露 HTTP API。
+Connects to the Figurobot control box (Rockchip + Ubuntu) through ADB and exposes an HTTP API to the web console.
 
-用法:
-    python robot_bridge.py [--port 8888] [--adb <adb路径>] [--serial <设备序列号>]
+Usage:
+    python robot_bridge.py [--port 8888] [--adb <adb_path>] [--serial <device_serial>]
 
 API:
-    GET  /api/status        连接状态 + 设备信息
-    GET  /api/motions       动作列表（98 个内置动作）
-    POST /api/play          {"action": "你好"}  播放动作
-    POST /api/idle          {"action": "..."}  播放待机动作
-    POST /api/reset         关节复位 (Motion_Reset)
-    POST /api/refresh       重新生成动作列表
-    POST /api/joint/write   {"id":1,"position":2048} 实时关节控制（Dynamixel v2）
-    POST /api/joint/read    {"id":1}                 读取关节当前位置
-    POST /api/joint/enable  {"id":1,"enable":true}   扭矩使能
-    POST /api/joint/scan    扫描在线关节
+    GET  /api/status        Connection status + device information
+    GET  /api/motions       Motion list (98 built-in motions)
+    POST /api/play          {"action": "你好"}  Play motion (legacy action identifier)
+    POST /api/idle          {"action": "..."}  Play standby motion
+    POST /api/reset         Reset joints (Motion_Reset)
+    POST /api/refresh       Regenerate motion list
+    POST /api/joint/write   {"id":1,"position":2048} Live joint control (Dynamixel v2)
+    POST /api/joint/read    {"id":1}                 Read current joint position
+    POST /api/joint/enable  {"id":1,"enable":true}   Enable torque
+    POST /api/joint/scan    Scan online joints
 """
 
 import argparse
@@ -30,13 +30,13 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-# ---------- 路径与设备 ----------
+# ---------- Paths and devices ----------
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def _find_adb():
-    """查找 adb：优先仓库内 tools/platform-tools/adb.exe，其次系统 PATH 里的 adb。"""
+    """Find adb: prefer tools/platform-tools/adb.exe in the repository, then adb on system PATH."""
     local = os.path.join(HERE, "tools", "platform-tools", "adb.exe")
     if os.path.exists(local):
         return local
@@ -47,7 +47,7 @@ def _find_adb():
 
 DEFAULT_ADB = _find_adb()
 
-# ---------- 协议常量（Figurobot / Dynamixel Protocol 2.0 变体） ----------
+# ---------- Protocol constants (Figurobot / Dynamixel Protocol 2.0 variant) ----------
 FRAME_HEADER = [0xFF, 0x00, 0xFD, 0x00]
 CMD = {
     "PING": 0x01, "READ": 0x02, "WRITE": 0x03,
@@ -58,17 +58,17 @@ ADDR = {
     "torque_enable": 0x40,
     "goal_position": 0x74,
     "present_position": 0x84,
-    "present_input_voltage": 0x90,  # 0.1V 单位，2 字节
-    "present_temperature": 0x92,     # 1 字节
+    "present_input_voltage": 0x90,  # 0.1 V units, 2 bytes
+    "present_temperature": 0x92,     # 1 byte
     "moving": 0x7A,
 }
-POS_MAX = 4095          # 位置范围 0-4095
-DEG_MAX = 360.0         # 对应 360 度
-POSITION_LENGTH = 4     # 位置寄存器 4 字节（Dynamixel X 系列标准）
-MIN_GOAL_TICK = 50      # 软件限位下界（约 4.39°）
-MAX_GOAL_TICK = 3600    # 软件限位上界（约 316.48°）
+POS_MAX = 4095          # Position range 0-4095
+DEG_MAX = 360.0         # Corresponds to 360 degrees
+POSITION_LENGTH = 4     # 4-byte position register (Dynamixel X series standard)
+MIN_GOAL_TICK = 50      # Software lower limit (approximately 4.39°)
+MAX_GOAL_TICK = 3600    # Software upper limit (approximately 316.48°)
 SERIAL_BAUD = 1000000
-# 官方 demo servo_figurobot_v2.py 的 _ERROR_NAMES 只定义 0x01–0x07（自定义枚举）
+# Official demo servo_figurobot_v2.py defines only 0x01–0x07 in _ERROR_NAMES (custom enumeration)
 DXL_ERROR_NAMES = {
     0x00: "正常",
     0x01: "结果失败",
@@ -79,15 +79,15 @@ DXL_ERROR_NAMES = {
     0x06: "数据限制错误",
     0x07: "访问错误",
 }
-# 注意：0x10 官方未定义（实测 27 舵机会集体报，但能正常驱动，含义待官方确认），
-# 不要臆断为「电压错误」。未收录的错误码统一显示「未定义(0xXX)」。
-# 实际装配的关节 ID（27 个，缺 5/10/18/31/32，与 motion_main config.json servo_ids 一致）
+# Note: 0x10 is officially undefined (all 27 servos reported it in testing but could be driven; meaning pending official confirmation).
+# Do not assume a voltage error. Unlisted codes are displayed as undefined (0xXX).
+# Installed joint IDs (27, excluding 5/10/18/31/32; matches motion_main config.json servo_ids)
 SERVO_IDS = [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17,
              19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
 
 
 def crc16(data):
-    """CRC-16 IBM/ANSI (poly 0x8005, 初始值 0)。官方 demo 用 init=0，非 0xFFFF！"""
+    """CRC-16 IBM/ANSI (poly 0x8005, initial value 0). Official demo uses init=0, not 0xFFFF."""
     crc = 0
     for b in data:
         crc ^= (b << 8) & 0xFFFF
@@ -96,7 +96,7 @@ def crc16(data):
     return [crc & 0xFF, (crc >> 8) & 0xFF]
 
 
-# 字节填充（byte stuffing）：0xFF 0x00 0xFD → 0xFF 0x00 0xFD 0xFD
+# Byte stuffing: 0xFF 0x00 0xFD → 0xFF 0x00 0xFD 0xFD
 _MARKER = bytes([0xFF, 0x00, 0xFD])
 _STUFFED = bytes([0xFF, 0x00, 0xFD, 0xFD])
 
@@ -128,7 +128,7 @@ def _remove_stuffing(data):
 
 
 def build_frame(dev_id, instruction, params):
-    """按官方 _build_packet 实现：对 instruction+params 做 byte stuffing，CRC init=0。"""
+    """Follow official _build_packet: byte-stuff instruction+params, CRC init=0."""
     params = bytes(params)
     payload = bytes([instruction]) + params
     if _MARKER in params:
@@ -155,28 +155,28 @@ def build_write(dev_id, addr, value_bytes):
 
 
 def build_sync_read(ids, addr, length):
-    """SYNC_READ：广播读取多个设备的同一寄存器"""
+    """SYNC_READ: broadcast read of the same register from multiple devices."""
     params = [addr & 0xFF, (addr >> 8) & 0xFF, length & 0xFF, (length >> 8) & 0xFF] + list(ids)
     return build_frame(BROADCAST_ID, CMD["SYNC_READ"], params)
 
 
 def u32(v):
-    """位置值编码为 4 字节小端（Dynamixel X 系列）"""
+    """Encode position as four little-endian bytes (Dynamixel X series)."""
     v = int(v) & 0xFFFFFFFF
     return [v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >> 24) & 0xFF]
 
 
-# ---------- ADB 封装 ----------
+# ---------- ADB wrapper ----------
 class Robot:
     def __init__(self, adb_path, serial=None):
         self.adb = adb_path
         self.serial = serial
         self._lock = threading.Lock()
-        self._err_cache = {}      # {id: error_code}，PING 时更新，fast 读时复用
-        self._err_cache_ts = 0.0  # 缓存时间戳（用于判断是否过期）
+        self._err_cache = {}      # {id: error_code}, updated on PING and reused by fast read
+        self._err_cache_ts = 0.0  # Cache timestamp (for expiration check)
 
     def _cache_errs(self, err_by_id):
-        """更新 error_code 缓存（full 读时调用）。"""
+        """Update error_code cache (called during full read)."""
         self._err_cache = dict(err_by_id)
         self._err_cache_ts = time.time()
 
@@ -189,7 +189,7 @@ class Robot:
         return r
 
     def detect_device(self):
-        """自动检测机器人设备（排除 emulator）"""
+        """Automatically detect robot device (exclude emulators)."""
         if self.serial:
             return self.serial
         r = subprocess.run([self.adb, "devices"], capture_output=True, text=True)
@@ -208,16 +208,16 @@ class Robot:
             r = self._cmd("shell", "echo ok", timeout=5)
             if "ok" in (r.stdout or ""):
                 return True
-            # 设备掉线，尝试重新检测
+            # Device disconnected; try detecting again
             self.serial = None
         return self.detect_device() is not None
 
-    # ---- 高层动作控制（通过 motion_main 的 Unix socket） ----
+    # ---- High-level motion control (motion_main Unix socket) ----
     def _socket_send(self, payload):
-        """通过 /tmp/motion_main_socket 发送命令，并读取 motion_main 的响应。
+        """Send a command through /tmp/motion_main_socket and read the motion_main response.
 
-        base64 编码传代码（多行，逐语句换行），绕开 shell 引号问题。
-        返回 subprocess 结果，附加属性 `.resp`（motion_main 返回的文本，无响应则为空）。
+        Transfer code as base64 (multiple lines, one statement per line) to avoid shell quoting problems.
+        Return subprocess result with .resp attribute (motion_main text response, empty if none).
         """
         py = (
             "import socket,time\n"
@@ -244,14 +244,14 @@ class Robot:
         return r
 
     def play(self, action, frame_rate=30):
-        """播放动作。motion_main 要求 `:Play <动作名> <帧率>`（3 段，缺帧率会被静默忽略）。"""
+        """Play motion. motion_main requires `:Play <motion_name> <frame_rate>` (three fields; missing rate is silently ignored)."""
         cmd = f":Play {action} {int(frame_rate)}"
         r = self._socket_send(cmd)
         r.cmd = cmd
         return r
 
     def play_idle(self, action, frame_rate=30):
-        """播放待机动作。格式同 :Play，需 3 段。"""
+        """Play standby motion. Same format as :Play; requires three fields."""
         cmd = f":PlayIdle {action} {int(frame_rate)}"
         r = self._socket_send(cmd)
         r.cmd = cmd
@@ -263,12 +263,12 @@ class Robot:
         r.cmd = cmd
         return r
 
-    # ---- 语音助手（DeepSeek 对话，跑在控制盒 voice_agent） ----
+    # ---- Voice assistant (DeepSeek conversation, control box voice_agent) ----
     def chat(self, text):
-        """调用控制盒 voice_agent 的单次对话，返回 {reply, tools}。
+        """Invoke a single turn of control box voice_agent; return {reply, tools}.
 
-        对话大脑（DeepSeek + 本地记忆库）跑在控制盒 /userdata/voice_agent/voice_agent.py。
-        文本用 base64 编码后作为参数传递，绕开 shell 引号/中文问题。
+        Conversation brain (DeepSeek + local memory) runs at /userdata/voice_agent/voice_agent.py.
+        Pass text as a base64-encoded argument to avoid shell quoting/Chinese text issues.
         """
         text_b64 = base64.b64encode(text.encode("utf-8")).decode("ascii")
         py = (
@@ -301,18 +301,18 @@ class Robot:
     def refresh_motions(self):
         self._socket_send(":ListMotions")
 
-    # ---- 待机（自动 idle 动作）开关 ----
+    # ---- Standby (automatic idle motion) toggle ----
     MOTION_MAIN_CONFIG = "/userdata/.figurobot/motion_main/config.json"
-    IDLE_NORMAL = 5        # 正常待机：5 秒无命令自动播随机 Idle 动作
-    IDLE_QUIET = 86400     # 安静待机：24 小时（基本不再自动乱动）
+    IDLE_NORMAL = 5        # Normal standby: random Idle motion after five seconds without a command
+    IDLE_QUIET = 86400     # Quiet standby: 24 hours (largely prevents unsolicited motion)
 
     def _exec_python(self, py):
-        """在设备上用 python3 执行一段代码（base64 传参，绕开 shell 引号问题）。"""
+        """Execute Python 3 code on the device (base64 arguments avoid shell quoting problems)."""
         b64 = base64.b64encode(py.encode("utf-8")).decode("ascii")
         return self.shell(f"echo {b64} | base64 -d | python3", timeout=15)
 
     def get_idle_interval(self):
-        """读取 motion_main 当前的 idle_interval。返回 int，失败返回 None。"""
+        """Read motion_main's current idle_interval. Return int or None on failure."""
         py = (
             "import json;"
             f"c=json.load(open('{self.MOTION_MAIN_CONFIG}'));"
@@ -325,7 +325,7 @@ class Robot:
             return None
 
     def set_idle_interval(self, seconds):
-        """修改 motion_main 的 idle_interval 并重启服务。返回 (ok, output)。"""
+        """Change motion_main idle_interval and restart service. Return (ok, output)."""
         py = (
             "import json;"
             f"p='{self.MOTION_MAIN_CONFIG}';"
@@ -336,17 +336,17 @@ class Robot:
         )
         r = self._exec_python(py)
         out = (r.stdout or "").strip()
-        # 重启 motion_main 使配置生效（systemd user 服务，需 lckfb 身份）
+        # Restart motion_main to apply config (systemd user service, requires lckfb)
         restart = self.shell(
             "su - lckfb -c 'XDG_RUNTIME_DIR=/run/user/1000 systemctl --user restart motion_main'",
             timeout=20)
         return ("set idle_interval" in out), out + " | restart rc=%s" % restart.returncode
 
-    # ---- 底层关节控制（Dynamixel v2，通过串口，纯 Python 实现，不依赖 pyserial） ----
+    # ---- Low-level joint control (Dynamixel v2 over serial, pure Python without pyserial) ----
     _SERIAL_EXEC_REMOTE = "/tmp/figurobot_serial_exec.py"
 
     def _find_serial_exec_local(self):
-        """优先同目录 serial_exec.py，其次 .workbuddy/serial_exec.py。"""
+        """Prefer serial_exec.py alongside this file, then .workbuddy/serial_exec.py."""
         here = os.path.dirname(os.path.abspath(__file__))
         for p in (os.path.join(here, "serial_exec.py"),
                   os.path.join(here, ".workbuddy", "serial_exec.py")):
@@ -355,7 +355,7 @@ class Robot:
         return None
 
     def _ensure_serial_exec_uploaded(self):
-        """把 serial_exec.py 推到设备 /tmp，避免 python3 -c 的 shell 引号转义问题。"""
+        """Push serial_exec.py to device /tmp to avoid python3 -c shell quoting issues."""
         if getattr(self, "_serial_exec_uploaded", False):
             return
         local = self._find_serial_exec_local()
@@ -367,15 +367,15 @@ class Robot:
         self._serial_exec_uploaded = True
 
     def _serial_exec(self, hex_frames, read_timeout=0.4, one_by_one=False):
-        """在设备上跑串口执行脚本，传 frames（hex 列表）+ read_timeout。
+        """Run the serial executor on device, passing frames (hex list) + read_timeout.
 
-        one_by_one=True 时逐个发送逐个读取（半双工标准），
-        避免 motion_main 独占串口时批量发送丢响应。
-        用 base64 编码 + stdin pipe 传 Python 代码，绕开 shell 单引号转义问题。
+        With one_by_one=True, send and read individually (standard half-duplex),
+        avoiding lost replies during batch sends when motion_main has exclusive serial access.
+        Transfer Python through base64 encoding + stdin pipe to avoid shell single-quote escaping.
         """
         self._ensure_serial_exec_uploaded()
         env_json = json.dumps(list(hex_frames))
-        # 缓存串口路径：首次调用 find_port 探测并记录，后续直接复用（跳过探测，大幅提速）
+        # Cache serial path: detect and save with find_port on first call; reuse subsequently for speed
         port_env = ""
         if getattr(self, "_serial_port", None):
             port_env = f"os.environ['SERIAL_PORT']={self._serial_port!r};"
@@ -391,7 +391,7 @@ class Robot:
         cmd = f"echo {b64} | base64 -d | python3"
         r = self.shell(cmd, timeout=20)
         out = r.stdout or ""
-        # 记录串口路径（PORT: 行），供后续调用直接复用
+        # Save serial path (PORT: line) for direct reuse on subsequent calls
         if not getattr(self, "_serial_port", None):
             for line in out.splitlines():
                 if line.startswith("PORT:"):
@@ -428,10 +428,10 @@ class Robot:
                     "sent_frames": frames}
         return {"raw": hexstr, "sent_frames": frames}
 
-    # ---- 姿态读取 + 上电安全判断 ----
+    # ---- Pose readback + power-on safety assessment ----
     @staticmethod
     def _parse_frames(hexstr):
-        """解析串口读回的字节流，返回 [(id, error, data_bytes)]（data_bytes 已去填充）。"""
+        """Parse returned serial byte stream into [(id, error, data_bytes)] (data_bytes unstuffed)."""
         try:
             buf = bytes.fromhex(hexstr)
         except Exception:
@@ -457,16 +457,16 @@ class Robot:
         return frames
 
     def read_pose(self, fast=False):
-        """读取全部关节当前位置。
+        """Read current positions of all joints.
 
-        策略（fast=False，完整模式，约 2-3s）：
-          1. PING 所有 ID → 拿 online + error_code（更新缓存）。
-          2. SYNC_READ 一次广播读所有在线 ID 的 present_position（快路径）。
-          3. 对 SYNC_READ 没返回的在线 ID 逐个 READ 回退（兜底）。
+        Strategy (fast=False, full mode, about 2–3 s):
+          1. PING all IDs → online + error_code (update cache).
+          2. One broadcast SYNC_READ of present_position for all online IDs (fast path).
+          3. Fall back to individual READ for online IDs omitted by SYNC_READ.
 
-        策略（fast=True，实时轮询模式，约 0.7-0.9s）：
-          跳过 PING，直接 SYNC_READ 全部 ID 的位置；error_code 复用上次 PING 缓存。
-        返回 {joints: {id: {raw, angle, online, error_code, error_text}}}
+        Strategy (fast=True, live polling mode, about 0.7–0.9 s):
+          Skip PING; directly SYNC_READ positions for all IDs; reuse last PING error_code cache.
+        Return {joints: {id: {raw, angle, online, error_code, error_text}}}
         """
         pos_by_id = {}
         read_count = 0
@@ -477,19 +477,19 @@ class Robot:
         ping_response_hex = ""
         err_by_id = {}
 
-        # fast 模式但缓存为空时，降级为完整读（保证首次能拿到 error_code 和在线列表）
+        # If fast mode has an empty cache, fall back to full read (populate error codes and online list)
         if fast and not self._err_cache:
             fast = False
 
-        # 第一步（完整模式）：逐个 PING 拿在线状态和错误码
+        # Step 1 (full mode): individual PING to obtain online status and errors
         online_ids = list(SERVO_IDS)
         if not fast:
-            # 自动重试：舵机刚启动未就绪 / 串口竞争时，第一次可能读到 0 个在线，等待后重试一次
+            # Automatic retry: startup or serial contention may yield zero online devices; wait and retry once
             for attempt in range(2):
                 ping_frames = [bytes(build_frame(i, CMD["PING"], [])).hex() for i in SERVO_IDS]
                 ping_count = len(ping_frames)
                 ping_sample = ping_frames[0] if ping_frames else ""
-                # one_by_one=True：逐个 PING（半双工标准），motion_main 独占串口时批量发送会丢响应
+                # one_by_one=True: individual PING (half-duplex); batch sends can lose replies during exclusive access
                 out = self._serial_exec(ping_frames, read_timeout=0.4, one_by_one=True)
                 hexstr = self._parse_hex(out)
                 if isinstance(hexstr, dict):
@@ -507,13 +507,13 @@ class Robot:
                 self._cache_errs(err_by_id)
                 if online_ids or attempt == 1:
                     break
-                time.sleep(1)  # 0 个在线，等待后重试
+                time.sleep(1)  # Zero devices online; wait and retry
         else:
-            # fast 模式：复用缓存，在线集合 = 上次 PING 在线的 ID
+            # Fast mode: reuse cache; online set = IDs online in last PING
             err_by_id = dict(self._err_cache)
             online_ids = list(self._err_cache.keys())
 
-        # 第二步：SYNC_READ 广播读所有在线 ID 的位置（1 帧完成）
+        # Step 2: broadcast SYNC_READ positions for all online IDs (one frame)
         sync_ids = sorted(set(online_ids) & set(SERVO_IDS))
         if sync_ids:
             sync_frame = bytes(build_sync_read(sync_ids, ADDR["present_position"], POSITION_LENGTH)).hex()
@@ -528,7 +528,7 @@ class Robot:
                         raw = data[0] | (data[1] << 8) | (data[2] << 16) | (data[3] << 24)
                         pos_by_id[did] = raw
 
-        # 第三步：对 SYNC_READ 没返回的在线 ID 逐个 READ 回退（兜底）
+        # Step 3: fall back to individual READ for online IDs omitted by SYNC_READ
         missed = [sid for sid in online_ids if sid not in pos_by_id]
         if missed:
             fallback_frames = [bytes(build_read(sid, ADDR["present_position"], POSITION_LENGTH)).hex()
@@ -543,9 +543,9 @@ class Robot:
                         raw = data[0] | (data[1] << 8) | (data[2] << 16) | (data[3] << 24)
                         pos_by_id[did] = raw
 
-        # 组装结果
+        # Assemble result
         result = {"joints": {}}
-        # 附加「发出的指令」和「机器反馈」用于前端日志打印
+        # Include transmitted commands and robot feedback for frontend logs
         result["_debug"] = {
             "ping_count": ping_count,
             "ping_sample": ping_sample,
@@ -570,7 +570,7 @@ class Robot:
                         "error_text": DXL_ERROR_NAMES.get(err, f"未知(0x{err:02X})"),
                     }
                 else:
-                    # 在线但读不到 position（error 状态拒读）
+                    # Online but position unavailable (error state rejects read)
                     result["joints"][str(sid)] = {
                         "raw": None, "angle": None, "online": True,
                         "error_code": err,
@@ -584,9 +584,9 @@ class Robot:
         return result
 
     def read_zero_values(self):
-        """读取 zero.ini 的零点偏移，返回 {servoId: zeroValue}。
+        """Read zero offsets from zero.ini and return {servoId: zeroValue}.
 
-        zero.ini 格式（INI）：
+        zero.ini format (INI):
             [Steerings]
             1\\id=1
             1\\zeroValue=1016
@@ -616,21 +616,21 @@ class Robot:
 
     @staticmethod
     def assess_safety(pose):
-        """判断上电是否会损伤机器人。
+        """Assess whether power-on could damage the robot.
 
-        返回 {level, level_text, issues, online_count, total, err_joints, ...}。
+        Return {level, level_text, issues, online_count, total, err_joints, ...}.
         level: safe / warn / danger / unknown
-        判断标准（对齐软件限位 [MIN_GOAL_TICK, MAX_GOAL_TICK]）：
-          - 所有关节在线、err==0 且角度在 [4.39°, 316.48°] 内 → safe
-          - 有离线关节（读不到）→ warn
-          - 有角度超出限位 → danger（该关节处于极限位，上电可能损伤）
-          - 在线但报错误码（含 0x10）→ warn（错误码官方未定义，含义待确认）
+        Criteria (aligned with software limits [MIN_GOAL_TICK, MAX_GOAL_TICK]):
+          - All joints online, err==0 and angles within [4.39°, 316.48°] → safe
+          - Offline joints (unreadable) → warn
+          - Angle outside limits → danger (joint near mechanical limit; power-on may damage it)
+          - Online with error code (including 0x10) → warn (officially undefined code; meaning pending confirmation)
         """
         joints = pose.get("joints", {})
         total = len(joints)
         online = [j for j in joints.values() if j.get("online")]
         offline = [k for k, j in joints.items() if not j.get("online")]
-        # 在线但报错误码的关节（error_code 非 0）
+        # Online joints reporting an error code (nonzero error_code)
         err_joints = [k for k, j in joints.items()
                       if j.get("online") and j.get("error_code") not in (None, 0)]
         min_deg = MIN_GOAL_TICK * DEG_MAX / POS_MAX   # ≈ 4.39°
@@ -643,7 +643,7 @@ class Robot:
                     out_of_range.append((k, a))
         issues = []
         if err_joints:
-            # 统计错误码分布
+            # Count error code distribution
             err_codes = {}
             for k in err_joints:
                 c = joints[k].get("error_code")
@@ -680,9 +680,9 @@ class Robot:
         return ""
 
 
-# ---------- HTTP 服务 ----------
+# ---------- HTTP service ----------
 class Handler(BaseHTTPRequestHandler):
-    robot = None  # 注入
+    robot = None  # Injected instance
 
     def log_message(self, *a):
         pass

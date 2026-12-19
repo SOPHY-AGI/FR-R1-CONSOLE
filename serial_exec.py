@@ -1,15 +1,15 @@
-"""Figurobot 串口执行器（在设备上由 robot_bridge.py 调用）。
+"""Figurobot serial executor (called by robot_bridge.py on the device).
 
-通过环境变量 SERIAL_HEX_FRAMES 传入帧列表（JSON 数组），执行后输出：
-  PORT:<path>     找到的目标串口
-  HEX:<hex>       读到的串口原始字节
-  SERIAL_ERROR:<msg>  串口错误
+Pass the frame list (JSON array) through SERIAL_HEX_FRAMES; execution outputs:
+  PORT:<path>     Detected target serial port
+  HEX:<hex>       Raw bytes read from serial port
+  SERIAL_ERROR:<msg>  Serial error
 """
 import os, sys, time, termios, fcntl, glob, json
 
 
 def crc16(d):
-    """CRC-16 IBM/ANSI (poly 0x8005, 初始值 0，官方 demo 标准)。"""
+    """CRC-16 IBM/ANSI (poly 0x8005, initial value 0, official demo convention)."""
     c = 0
     for b in d:
         c ^= (b << 8) & 0xFFFF
@@ -93,8 +93,8 @@ def main():
     try:
         fd = openp(target)
         if one_by_one:
-            # 逐个模式：发一帧、等一帧、读一帧（半双工标准）。
-            # 批量发送时 motion_main 独占串口会抢走响应，逐个模式窗口短、更可靠。
+            # One-by-one mode: send, wait for, and read one frame (standard half-duplex).
+            # With batch sends, motion_main exclusive serial access can consume replies; one-by-one has a shorter window and is more reliable.
             collected = b''
             for f in frames:
                 os.write(fd, bytes.fromhex(f))
