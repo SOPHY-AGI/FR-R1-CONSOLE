@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>FiguRobot · 机器人控制台</title>
+<title>FiguRobot · Robot Console</title>
 <script type="importmap">
 {
   "imports": {
@@ -154,8 +154,8 @@
   .motion-card .name { font-size: 13px; font-weight: 600; color: var(--text); }
   .motion-card .fps { font-size: 10.5px; color: var(--text-faint); margin-top: 5px; font-family: var(--mono); }
   .motion-card.playing { border-color: var(--green); background: rgba(52,211,153,0.1); box-shadow: 0 0 0 1px rgba(52,211,153,0.4), 0 8px 26px rgba(52,211,153,0.2); }
-  .motion-card.playing::after { content: "播放中"; position: absolute; top: 8px; right: 8px; font-size: 9px; color: var(--green); padding: 2px 6px; border-radius: 6px; background: rgba(52,211,153,0.18); }
-  .motion-card.idle::before { content: "待机"; position: absolute; top: 8px; left: 8px; font-size: 9px; color: var(--amber); padding: 2px 6px; border-radius: 6px; background: rgba(251,191,36,0.16); }
+  .motion-card.playing::after { content: "Playing"; position: absolute; top: 8px; right: 8px; font-size: 9px; color: var(--green); padding: 2px 6px; border-radius: 6px; background: rgba(52,211,153,0.18); }
+  .motion-card.idle::before { content: "Standby"; position: absolute; top: 8px; left: 8px; font-size: 9px; color: var(--amber); padding: 2px 6px; border-radius: 6px; background: rgba(251,191,36,0.16); }
 
   /* Joint control */
   .joint-list { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; padding-right: 2px; }
@@ -384,12 +384,12 @@
     <div class="logo">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22d3ee" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="12" r="2"/><path d="M8 12h8"/><path d="M12 6V4"/></svg>
     </div>
-    <div><h1>FiguRobot 控制台</h1><div class="sub">Humanoid · Motion Control</div></div>
+    <div><h1>FiguRobot Console</h1><div class="sub">Humanoid · Motion Control</div></div>
   </div>
   <div class="hdr-status">
-    <div class="stat-pill"><span class="dot" id="ledBridge"></span><span id="lblBridge">桥接未连接</span></div>
-    <div class="stat-pill"><span class="dot" id="ledRobot"></span><span id="lblRobot">机器人 —</span></div>
-    <div class="stat-pill"><span class="dot" id="ledPlay"></span><span id="lblPlay">空闲</span></div>
+    <div class="stat-pill"><span class="dot" id="ledBridge"></span><span id="lblBridge">Bridge disconnected</span></div>
+    <div class="stat-pill"><span class="dot" id="ledRobot"></span><span id="lblRobot">Robot —</span></div>
+    <div class="stat-pill"><span class="dot" id="ledPlay"></span><span id="lblPlay">Idle</span></div>
   </div>
 </header>
 
@@ -397,110 +397,110 @@
   <!-- ============ Sidebar ============ -->
   <aside>
     <div class="card glass">
-      <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><rect x="2" y="3" width="20" height="18" rx="2"/></svg>连接</h2>
-      <label class="field">桥接服务地址</label>
+      <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><rect x="2" y="3" width="20" height="18" rx="2"/></svg>Connect</h2>
+      <label class="field">Bridge service address</label>
       <input type="text" id="bridgeUrl" value="http://127.0.0.1:8888" style="margin-bottom:10px">
       <div class="btn-row">
         <button class="btn primary" id="btnConnectBridge" style="flex:1">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>连接桥接
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>Connect bridge
         </button>
         <button class="btn ghost" id="btnRefresh">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3v6h-6"/></svg>
         </button>
       </div>
-      <div class="hint" id="bridgeHint">先运行 robot_bridge.py 再连接。</div>
+      <div class="hint" id="bridgeHint">Run robot_bridge.py before connecting.</div>
     </div>
 
     <div class="card glass">
-      <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg>关节控制</h2>
+      <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg>Joint control</h2>
       <div class="joint-mini-status">
-        <div><strong id="jointMiniTitle">未接管</strong><span id="jointMiniSub">  27 路目标角控制</span></div>
+        <div><strong id="jointMiniTitle">Not in control</strong><span id="jointMiniSub">  27 target-angle channels</span></div>
         <span class="dot" id="jointMiniDot"></span>
       </div>
       <div class="btn-row" style="margin-bottom:10px">
-        <button class="btn primary" id="btnOpenJointTab" style="flex:1">打开关节控制</button>
-        <button class="btn" id="btnJointScan">扫描</button>
-        <button class="btn danger" id="btnJointDisable">全失能</button>
+        <button class="btn primary" id="btnOpenJointTab" style="flex:1">Open joint control</button>
+        <button class="btn" id="btnJointScan">Scan</button>
+        <button class="btn danger" id="btnJointDisable">Disable all</button>
       </div>
-      <div class="joint-list" id="jointList"><div class="hint" style="text-align:center;padding:10px 0">扫描或读取姿态后显示在线摘要</div></div>
-      <div class="hint">接管模式会关闭自动待机并复位；进入后可逐个电机独立使能、独立下发，退出时会全关节失能并恢复自动待机。</div>
+      <div class="joint-list" id="jointList"><div class="hint" style="text-align:center;padding:10px 0">Scan or read pose to display connected joints</div></div>
+      <div class="hint">Takeover disables automatic standby and resets the pose. Each motor can then be enabled and commanded individually. Exiting disables all joints and restores automatic standby.</div>
     </div>
 
     <div class="card glass">
-      <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>姿态与安全</h2>
+      <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>Pose and safety</h2>
       <div class="pose-banner" id="poseBanner">
         <span class="pose-dot" id="poseDot"></span>
         <div>
-          <div class="pose-title" id="poseText">尚未读取</div>
-          <div class="pose-sub" id="poseSub">点击「读取姿态」判断上电是否安全</div>
+          <div class="pose-title" id="poseText">Not yet read</div>
+          <div class="pose-sub" id="poseSub">Select Read pose to assess power-on safety</div>
         </div>
       </div>
       <div class="btn-row" style="margin-bottom:8px">
         <button class="btn primary" id="btnReadPose" style="flex:1">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3v6h-6"/></svg>读取姿态
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><path d="M21 3v6h-6"/></svg>Read pose
         </button>
-        <button class="btn" id="btnPose3D" title="3D 关节点展示">
+        <button class="btn" id="btnPose3D" title="3D joint display">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 16-8 3-8-3V8l8-3 8 3v8z"/><path d="m3 8 8 3 8-3"/><path d="m13 11v8"/></svg>3D
         </button>
-        <button class="btn" id="btnLivePose" title="实时轮询姿态：开启后 1 秒一次，动作播放时自动降到 2.5 秒">
-          <span class="live-dot" id="livePoseDot"></span><span id="livePoseText">实时</span>
+        <button class="btn" id="btnLivePose" title="Live pose polling: every second when enabled, slowing to 2.5 seconds during motion playback">
+          <span class="live-dot" id="livePoseDot"></span><span id="livePoseText">Live</span>
         </button>
       </div>
       <div class="joint-list" id="poseList" style="max-height:210px">
-        <div class="hint" style="text-align:center;padding:10px 0">读取后显示所有关节角度</div>
+        <div class="hint" style="text-align:center;padding:10px 0">Read pose to display all joint angles</div>
       </div>
       <div class="btn-row" style="margin-top:10px">
         <button class="btn danger" id="btnPoseReset" style="flex:1">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>姿态复位
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Reset pose
         </button>
       </div>
       <div class="btn-row" style="margin-top:10px">
-        <button class="btn" id="btnStandby" style="flex:1" title="切换自动待机动作：关闭后机器人上电不再自动乱动">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="9" y1="12" x2="15" y2="12"/></svg><span id="btnStandbyText">待机动作</span>
+        <button class="btn" id="btnStandby" style="flex:1" title="Toggle automatic standby motion; disabling prevents spontaneous motion after power-on">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="9" y1="12" x2="15" y2="12"/></svg><span id="btnStandbyText">Standby motion</span>
         </button>
       </div>
-      <div class="hint" id="poseHint">安全范围约 4.4°–316.5°（对应限位 50–3600 tick）。</div>
+      <div class="hint" id="poseHint">Approximate safe range: 4.4°–316.5° (50–3600 tick limits).</div>
     </div>
   </aside>
 
   <!-- ============ Main area ============ -->
   <main style="display:flex;flex-direction:column;gap:14px;min-width:0">
-    <div class="console-tabs" role="tablist" aria-label="控制台视图">
+    <div class="console-tabs" role="tablist" aria-label="Console view">
       <button class="tab-btn active" id="tabBtnMotion" role="tab" aria-selected="true" aria-controls="tabMotion" data-tab="motion">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>动作控制
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>Motion control
       </button>
       <button class="tab-btn" id="tabBtnJoints" role="tab" aria-selected="false" aria-controls="tabJoints" data-tab="joints">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg>关节控制
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg>Joint control
       </button>
     </div>
 
     <section class="tab-panel active" id="tabMotion" role="tabpanel" aria-labelledby="tabBtnMotion">
     <div class="glass card">
-      <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>动作库 <span id="motionCount" style="color:var(--text-faint);text-transform:none;letter-spacing:0;margin-left:2px"></span></h2>
+      <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>Motion library <span id="motionCount" style="color:var(--text-faint);text-transform:none;letter-spacing:0;margin-left:2px"></span></h2>
       <div class="motion-toolbar">
         <div class="search">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
-          <input type="text" id="searchBox" placeholder="搜索动作…">
+          <input type="text" id="searchBox" placeholder="Search motions…">
         </div>
         <button class="btn danger" id="btnReset">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>复位
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Reset
         </button>
       </div>
       <div class="chips" id="chips"></div>
-      <div class="motion-grid" id="motionGrid"><div class="hint" style="grid-column:1/-1;text-align:center;padding:30px 0">连接桥接服务后自动加载动作</div></div>
+      <div class="motion-grid" id="motionGrid"><div class="hint" style="grid-column:1/-1;text-align:center;padding:30px 0">Motions load automatically after connecting to the bridge</div></div>
     </div>
 
     <div class="glass card">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-        <h2 style="margin:0;flex:1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>AI 对话 <span style="color:var(--text-faint);text-transform:none;letter-spacing:0;margin-left:2px;font-size:11px">DeepSeek 驱动</span></h2>
-        <span class="hint" style="margin:0">唤醒词：你好小图</span>
+        <h2 style="margin:0;flex:1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>AI chat <span style="color:var(--text-faint);text-transform:none;letter-spacing:0;margin-left:2px;font-size:11px">Powered by DeepSeek</span></h2>
+        <span class="hint" style="margin:0">Wake phrase: 你好小图</span>
       </div>
       <div class="chat-box" id="chatBox">
-        <div class="chat-msg bot">你好，我是 Figurobot！可以和我聊天，或让我「跳个舞」「挥挥手」。</div>
+        <div class="chat-msg bot">Hello, I am Figurobot! Chat with me or ask me to dance or wave.</div>
       </div>
       <div class="chat-input-row">
-        <input type="text" id="chatInput" placeholder="输入指令，如「跳个科目三」…" autocomplete="off">
-        <button class="btn" id="btnMic" title="语音输入（浏览器麦克风，识别成文字后发送）">
+        <input type="text" id="chatInput" placeholder="Enter a command, e.g. 跳个科目三…" autocomplete="off">
+        <button class="btn" id="btnMic" title="Voice input (browser microphone; transcribed before sending)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
         </button>
         <button class="btn primary" id="btnSendChat" style="padding:0 16px">
@@ -513,34 +513,34 @@
     <section class="tab-panel" id="tabJoints" role="tabpanel" aria-labelledby="tabBtnJoints" hidden>
       <div class="glass card joint-control-card">
         <div class="joint-control-head">
-          <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="3"/></svg>关节控制 <span class="joint-badge" id="jointTakeoverBadge">未接管</span></h2>
-          <button class="btn ghost" id="btnJointReadback">读取回显</button>
+          <h2><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M4.93 4.93l2.83 2.83"/><path d="M16.24 16.24l2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M4.93 19.07l2.83-2.83"/><path d="M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="3"/></svg>Joint control <span class="joint-badge" id="jointTakeoverBadge">Not in control</span></h2>
+          <button class="btn ghost" id="btnJointReadback">Read feedback</button>
         </div>
 
         <div class="takeover-panel" id="jointTakeoverPanel">
           <div>
-            <div class="takeover-title">接管模式</div>
-            <div class="takeover-copy" id="jointTakeoverState">关闭时只编辑目标值，不写舵机。开启后会关闭自动待机并复位；每个电机需单独使能和下发。</div>
+            <div class="takeover-title">Takeover mode</div>
+            <div class="takeover-copy" id="jointTakeoverState">When off, edit targets only without writing to servos. When on, automatic standby is disabled and the pose resets; enable and command each motor individually.</div>
           </div>
-          <label class="switch" title="开启或退出关节接管模式">
+          <label class="switch" title="Enter or exit joint takeover mode">
             <input type="checkbox" id="jointTakeoverSwitch">
             <span class="track"></span>
           </label>
         </div>
 
         <div class="joint-toolbar">
-          <button class="btn" id="btnJointCenter">全居中</button>
-          <button class="btn primary" id="btnJointApplyAll">批量下发</button>
-          <button class="btn quiet" id="btnJointEnableAll">全使能</button>
-          <button class="btn danger" id="btnJointDisableAll">全失能</button>
-          <button class="btn" id="btnJointScanMain">扫描关节</button>
+          <button class="btn" id="btnJointCenter">Center all</button>
+          <button class="btn primary" id="btnJointApplyAll">Send batch</button>
+          <button class="btn quiet" id="btnJointEnableAll">Enable all</button>
+          <button class="btn danger" id="btnJointDisableAll">Disable all</button>
+          <button class="btn" id="btnJointScanMain">Scan joints</button>
         </div>
 
         <div class="drag-control-bar">
-          <label class="drag-toggle" title="开启后，拖动滑块时会按限频/限速连续写入当前这一颗电机">
-            <input type="checkbox" id="jointDragDirect" checked>拖动直控
+          <label class="drag-toggle" title="When enabled, dragging continuously writes to the selected motor within frequency and speed limits">
+            <input type="checkbox" id="jointDragDirect" checked>Direct slider control
           </label>
-          <label class="field">频率
+          <label class="field">Frequency
             <select id="jointDragRate">
               <option value="4">4 Hz</option>
               <option value="6">6 Hz</option>
@@ -549,7 +549,7 @@
               <option value="12">12 Hz</option>
             </select>
           </label>
-          <label class="field">单步
+          <label class="field">Step
             <select id="jointDragStep">
               <option value="3">3°</option>
               <option value="6" selected>6°</option>
@@ -557,33 +557,33 @@
               <option value="15">15°</option>
             </select>
           </label>
-          <span class="drag-limit-hint" id="jointDragLimitHint">软限流：50–3600 tick 限位 + 8 Hz 下发 + 每帧最大 6°。</span>
+          <span class="drag-limit-hint" id="jointDragLimitHint">Software limiting: 50–3600 ticks, 8 Hz transmission, maximum 6° per frame.</span>
         </div>
 
         <div class="preset-toolbar">
-          <input type="text" id="jointPresetName" placeholder="预设名称">
-          <button class="btn" id="btnJointSavePreset">保存并导出</button>
-          <select id="jointPresetSelect" title="本机保存的关节预设"></select>
-          <button class="btn primary" id="btnJointLoadPreset">加载预设</button>
-          <button class="btn ghost" id="btnJointImportPreset">导入 JSON</button>
-          <button class="btn ghost" id="btnJointDeletePreset">删除</button>
+          <input type="text" id="jointPresetName" placeholder="Preset name">
+          <button class="btn" id="btnJointSavePreset">Save and export</button>
+          <select id="jointPresetSelect" title="Locally saved joint presets"></select>
+          <button class="btn primary" id="btnJointLoadPreset">Load preset</button>
+          <button class="btn ghost" id="btnJointImportPreset">Import JSON</button>
+          <button class="btn ghost" id="btnJointDeletePreset">Delete</button>
           <input type="file" id="jointPresetFile" accept=".json,application/json" hidden>
         </div>
 
         <div class="joint-stats">
-          <span id="jointOnlineSummary"><b>在线</b> 尚未扫描</span>
-          <span id="jointMismatchSummary"><b>偏差</b> 等待读回</span>
+          <span id="jointOnlineSummary"><b>Online</b> Not scanned</span>
+          <span id="jointMismatchSummary"><b>Deviation</b> Awaiting feedback</span>
         </div>
 
         <div class="servo-grid" id="jointControlGrid"></div>
-        <div class="hint">滑块拖动时只更新目标值，松手或数值框提交后才下发。目标会自动限位到 50–3600 tick；黄色边线表示目标与实际角度有明显偏差。</div>
+        <div class="hint">Dragging updates targets only; commands are sent on release or numeric submission. Targets are automatically limited to 50–3600 ticks. A yellow border indicates a significant target/actual angle difference.</div>
       </div>
     </section>
 
     <div class="glass card">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
-        <h2 style="margin:0;flex:1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>运行日志</h2>
-        <button class="btn ghost" id="btnClearLog" style="padding:5px 10px;font-size:11px">清空</button>
+        <h2 style="margin:0;flex:1"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>Runtime log</h2>
+        <button class="btn ghost" id="btnClearLog" style="padding:5px 10px;font-size:11px">Clear</button>
       </div>
       <div class="log" id="logBox"></div>
     </div>
@@ -597,16 +597,16 @@
   <div class="modal-backdrop" id="pose3dBackdrop"></div>
   <div class="modal-content">
     <div class="modal-head">
-      <span class="title">3D 关节姿态</span>
+      <span class="title">3D joint pose</span>
       <div class="legend">
-        <span><i class="lg safe"></i>安全</span>
-        <span><i class="lg warn"></i>离线</span>
-        <span><i class="lg danger"></i>超限</span>
+        <span><i class="lg safe"></i>Safe</span>
+        <span><i class="lg warn"></i>Offline</span>
+        <span><i class="lg danger"></i>Out of range</span>
       </div>
-      <button class="btn ghost" id="btnClose3D" style="padding:6px 12px;font-size:12px">关闭</button>
+      <button class="btn ghost" id="btnClose3D" style="padding:6px 12px;font-size:12px">Close</button>
     </div>
     <div id="pose3dCanvas"></div>
-    <div class="modal-foot"><span class="k">拖动</span> 旋转视角 · <span class="k">滚轮</span> 缩放 · <span class="k">右键</span> 平移 · 关节球颜色表示安全状态</div>
+    <div class="modal-foot"><span class="k">Drag</span> Orbit view · <span class="k">Scroll wheel</span> Zoom · <span class="k">Right button</span> Pan · Joint sphere colors indicate safety status</div>
   </div>
 </div>
 
