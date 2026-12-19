@@ -39,6 +39,9 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/status":
             self.reply(200, {"model": "FR-R1", "mode": "simulation_only",
                              "hardware_available": False})
+        elif self.path == "/api/state":
+            with LOCK:
+                self.reply(200, {"pose": STATE, "points": link_points(STATE["positions_rad"])})
         elif self.path == "/api/kinematics":
             with LOCK:
                 self.reply(200, link_points(STATE["positions_rad"]))
