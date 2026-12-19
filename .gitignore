@@ -1,20 +1,4 @@
-# Sensitive credentials (DeepSeek API key)
-config.json
-
-# Working directory (memory, logs, temporary files)
-.workbuddy/
-
-# Official shipping materials (not project code; includes cloud drive placeholders)
-发货资料分类_20260708/
-
-# Python
 __pycache__/
 *.pyc
-*.pyo
-
-# Logs
-*.log
-
-# System
-.DS_Store
-Thumbs.db
+.venv/
+data/
