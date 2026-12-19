@@ -151,3 +151,7 @@ This tool directly controls physical robot joint motors. Incorrect operation can
 ## License
 
 MIT License — for study and research only; not affiliated with official Figurobot.
+
+## Official FR-R1 integration reference
+
+See [FR-R1 manufacturer reference](reference/fr-r1/README.md) for the version-pinned 27-joint model specification and separate legacy bus evidence. These are offline reference data only; the existing control paths, calibration and identifiers remain unchanged pending SDK and hardware-revision verification.
