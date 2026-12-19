@@ -1,0 +1,17 @@
+FR-R1-CONSOLE
+
+Manufacturer reference: Figurobot/figurobot_description, via SOPHY-AGI/FR-R1 at commit 396383ba58f9a6c4532922c023bce26d6a616b64.
+https://github.com/SOPHY-AGI/FR-R1/tree/396383ba58f9a6c4532922c023bce26d6a616b64
+
+The manufacturer model is distributed under Apache-2.0. The files under reference/fr-r1 contain derived numerical model data and project research; they are not manufacturer-issued firmware or an SDK. Manufacturer attribution and applicable license terms are retained. No manufacturer endorsement or blanket patent permission is implied.
+
+The Apache-2.0 grant for original SOPHY-AGI contributions extends only to rights the contributors have authority to license. It does not relicense third-party material, confer permission to distribute an otherwise unauthorized derivative, or supersede third-party notices. Historical commits and archive branches retain their original licensing status.
+
+Upstream community project: donghuixin/figurobot-console
+https://github.com/donghuixin/figurobot-console
+
+The upstream README declares: "MIT License — 仅供学习研究使用，与官方 Figurobot 无关联。" (MIT License — for study and research only; not affiliated with official Figurobot.) No separate root MIT license file was located during the audit (2026-12-19). The study/research wording is ambiguous; preserve it and obtain clarification from the original rights holder rather than interpreting it as an unrestricted grant or silently removing it.
+
+Inherited source and adaptations are not relicensed by the Apache-2.0 notice. The legacy bundled Android platform-tools retain their own notices in tools/platform-tools/NOTICE.txt wherever present; no new license is asserted for those binaries. Existing third-party notices continue to apply.
+
+On refactor/fr-r1-canonical, the independently authored project contributions to fr_r1.py, fr_r1_viewer.py, robot_bridge.py, figurobot-console.html and tests/ are intended to be Apache-2.0 to the extent the contributors control those rights. This does not authorize distribution of inherited material. Review upstream provenance and licensing before release.
